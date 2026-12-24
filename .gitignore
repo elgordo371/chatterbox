@@ -1,4 +1,4 @@
-.vscode
+﻿.vscode
 pyrightconfig.json
 
 # Python environments & caches
@@ -39,12 +39,20 @@ resaver_autodelete.py
 *.orig
 
 # Model weights, staging, and local caches
-pretrained_models/
-checkpoints/
-dataset/
+pretrained_models/*
+!pretrained_models/merges.txt
+checkpoints/*
+!checkpoints/skyrim_accent_fix/
+checkpoints/skyrim_accent_fix/*
+!checkpoints/skyrim_accent_fix/merges.txt
+dataset/*
+!dataset/**/
+dataset/**/*
+!dataset/**/readme.txt
 syn_out/
 .gradio/
 
 # Ignore all .wav files EXCEPT the starter Skyrim voice references
 **/*.wav
 !reference/*.wav
+
