@@ -12,10 +12,32 @@ This server provides both **Gradio-compatible polling endpoints** (`/gradio_api/
 * **SkyrimNet Heartbeat & Short-Phrase Protection:**
   * Intercepts `ping` and `empty_100ms.wav` health checks with zero GPU overhead.
   * Automatically pads short incoming phrases (`< 2` characters) and loops short reference voice clips (`< 5.2s` up to `~5.5s`) to satisfy Chatterbox's minimum audio prompt length.
-* **MD5 Audio Deduplication & LRU Cache:** Hashes `(reference_voice + text)` to serve repeated dialogue lines instantly from disk, with an automatic Least-Recently-Used (LRU) startup sweep capped by `max_cache_size_mb`.
-* **Dynamic Checkpoint Vocabulary Resizer:** Inspects `text_emb.weight` dimensions in `.safetensors` checkpoints and resizes/pads `T3` layers in VRAM (`50276` -> `52260`) to support both base Resemble AI weights and custom fine-tuned checkpoints.
-* **Multi-Backend Hardware Detection:** Automatically selects **NVIDIA CUDA**, **AMD ROCm**, **Apple MPS**, or multi-threaded **CPU** execution.
+* **Intelligent Caching Engine:**
+  * **MD5 Audio Deduplication & LRU Cache:** Hashes `(reference_voice_filename + input_text)` to generate a deterministic filename (`cached_<hash>_<voice>.wav`) in `GLOBAL_CACHE_DIR`. Repeated lines bypass the GPU completely and serve in near-zero latency.
+  * **No Calendar Expiration (Access-Frequency Based):** Cached files do not expire by calendar age. Instead, every cache hit updates the file's access timestamp (`os.utime`), keeping frequently heard NPC lines alive indefinitely.
+  * **Startup Directory Cap & LRU Sweep:** At server startup, `server.py` recursively scans `GLOBAL_CACHE_DIR` for `.wav` files. If total size exceeds `max_cache_size_mb` (default `10240` MB / 10 GB), it sorts files by oldest last-access time (`st_atime`) and deletes the least-recently-used files until total size drops back below the cap (skipping any file currently locked by the game). Setting `max_cache_size_mb = 0` disables cleanup.
+* **Safe Boot Logging:**
+  * **Stage 1 Baseline Logger:** Initializes console logging at `INFO` level before touching `config.ini` or hardware drivers so startup failures are always visible.
+  * **Dynamic Telemetry Reconfiguration:** Once `config.ini` is parsed, it dynamically updates the log level to match `[SETTINGS] logging_level` (`DEBUG`, `INFO`, `WARNING`, or `ERROR`), falling back safely to built-in defaults if `config.ini` is missing or malformed.
+* **Multi-System Architecture & Supported Environments:**
+  * **Operating Systems:** Windows (defaults cache to `%USERPROFILE%\Documents\My Games\Skyrim Special Edition\chatterbox\cache\audio_output`) and Linux/macOS (defaults cache to `~/.config/chatterbox/cache/audio_output`).
+  * **Deployment Topologies:** Runs either locally alongside Skyrim (`server_ip = 127.0.0.1`) or offloaded to a dedicated secondary Linux/Windows server on your LAN (`server_ip = 0.0.0.0` or host LAN IP) to free up RAM and VRAM on your gaming PC.
+* **Multi-GPU & Compute Backend Support:**
+  * **Automatic Hardware Selection:** Probes hardware at boot in priority order:
+    1. **NVIDIA CUDA** (`cuda`) — primary tensor acceleration.
+    2. **AMD ROCm / HIP** (`torch.version.hip`) — mapped to PyTorch's CUDA backend.
+    3. **Apple Silicon MPS** (`mps`) — Metal Performance Shaders on macOS.
+    4. **Multi-Threaded x86 CPU** (`cpu`) — automatic fallback if no GPU accelerator is detected.
+* **Dynamic Checkpoint Vocabulary Resizer:** Inspects `text_emb.weight` dimensions in `.safetensors` checkpoints and resizes/pads `T3` layers in VRAM (`50276` -> `52260`) to support both base Resemble AI weights and allow later upgrade with custom fine-tuned voice synthesis checkpoints.
+* **Resource Usage & Synthesis Rates:**
+  * **System RAM Footprint:** ~3.9 GB observed under Linux Mint during active operation.
+  * **GPU VRAM Footprint:** ~2.5 GB – 3.5 GB in Float32 mode (`t3`, `ve`, and `s3gen` bound to GPU).
+  * **Zero-Day First-Generation Cloning Rate (Cache Miss):**
+    * **NVIDIA RTX 5080:** ~1 – 3 seconds per dialogue line.
+    * **NVIDIA GTX 1080:** ~4 – 10 seconds per dialogue line.
+    * **Subsequent Cache Hits:** Instantaneous disk copy (< 50 ms).
 * **Bundled Skyrim Voice Seeds:** Includes 19 starter `.wav` reference voice files in `reference/` (including `maleguard.wav` and `maleeventoned.wav`) for immediate out-of-the-box operation.
+
 
 ---
 
