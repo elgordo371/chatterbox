@@ -1,17 +1,13 @@
 .vscode
-
-# Pylance
 pyrightconfig.json
 
-# Byte-compiled / optimized / DLL files
+# Python environments & caches
+venv/
+.venv/
 __pycache__/
 *.py[cod]
 *$py.class
-
-# C extensions
 *.so
-
-# Distribution / packaging
 .Python
 build/
 develop-eggs/
@@ -31,18 +27,24 @@ wheels/
 MANIFEST
 
 # PyInstaller
-#  Usually these files are written by a python script from a template
-#  before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
 
-# Installer logs
+# Logs & local scratch files
 pip-log.txt
 pip-delete-this-directory.txt
+errorlog.txt
+RemoteNotes.txt
+resaver_autodelete.py
+*.orig
 
-syn_out/
+# Model weights, staging, and local caches
+pretrained_models/
 checkpoints/
-.gradio
+dataset/
+syn_out/
+.gradio/
 
-# Ignore generated sample .wav files
+# Ignore all .wav files EXCEPT the starter Skyrim voice references
 **/*.wav
+!reference/*.wav

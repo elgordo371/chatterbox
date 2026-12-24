@@ -1,237 +1,184 @@
-![Chatterbox Multilingual Image](./Chatterbox-Multilingual.png)
+﻿# Chatterbox Turbo TTS Server for SkyrimNet
 
+A self-hosted **FastAPI** text-to-speech backend built on **Resemble AI's Chatterbox-Turbo (350M)** architecture, tailored for real-time dialogue synthesis in **SkyrimNet**.
 
-# Chatterbox TTS
+This server provides both **Gradio-compatible polling endpoints** (`/gradio_api/...`) and an **OpenAI-style speech endpoint** (`/v1/audio/speech`), supporting either single-PC play or dedicated secondary-PC TTS offloading over a local network.
 
-[![Alt Text](https://img.shields.io/badge/listen-demo_samples-blue)](https://resemble-ai.github.io/chatterbox_demopage/)
-[![Alt Text](https://huggingface.co/datasets/huggingface/badges/resolve/main/open-in-hf-spaces-sm.svg)](https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS)
-[![Alt Text](https://static-public.podonos.com/badges/insight-on-pdns-sm-dark.svg)](https://podonos.com/resembleai/chatterbox)
-[![Discord](https://img.shields.io/discord/1377773249798344776?label=join%20discord&logo=discord&style=flat)](https://discord.gg/rJq9cRJBJ6)
+---
 
-*Made with ♥️ by* <a href="https://resemble.ai" target="_blank"><img width="100" alt="resemble-logo-horizontal" src="https://github.com/user-attachments/assets/35cf756b-3506-4943-9c72-c05ddfa4e525" /></a>
+## Key Features & Architecture
 
-**Chatterbox** is a family of state-of-the-art, open-source text-to-speech models by Resemble AI.
+* **Chatterbox-Turbo Engine (`350M`):** Single-step speech-token-to-mel decoding with native paralinguistic tags (`[laugh]`, `[chuckle]`, `[cough]`) and zero-shot voice cloning.
+* **SkyrimNet Heartbeat & Short-Phrase Protection:**
+  * Intercepts `ping` and `empty_100ms.wav` health checks with zero GPU overhead.
+  * Automatically pads short incoming phrases (`< 2` characters) and loops short reference voice clips (`< 5.2s` up to `~5.5s`) to satisfy Chatterbox's minimum audio prompt length.
+* **MD5 Audio Deduplication & LRU Cache:** Hashes `(reference_voice + text)` to serve repeated dialogue lines instantly from disk, with an automatic Least-Recently-Used (LRU) startup sweep capped by `max_cache_size_mb`.
+* **Dynamic Checkpoint Vocabulary Resizer:** Inspects `text_emb.weight` dimensions in `.safetensors` checkpoints and resizes/pads `T3` layers in VRAM (`50276` -> `52260`) to support both base Resemble AI weights and custom fine-tuned checkpoints.
+* **Multi-Backend Hardware Detection:** Automatically selects **NVIDIA CUDA**, **AMD ROCm**, **Apple MPS**, or multi-threaded **CPU** execution.
+* **Bundled Skyrim Voice Seeds:** Includes 19 starter `.wav` reference voice files in `reference/` (including `maleguard.wav` and `maleeventoned.wav`) for immediate out-of-the-box operation.
 
-## Latest Release: Chatterbox Multilingual V3
+---
 
-**Chatterbox Multilingual V3** is the latest general-purpose multilingual TTS model in the Chatterbox family. It keeps the same 0.5B model size while improving speaker similarity, reducing hallucinations, and producing more natural, conversational speech across languages.
+## Configuration (`config.ini`)
 
-V3 is designed for broad language coverage like V2, but with stronger stability and more expressive generation. It is the recommended multilingual model for users who want one voice cloning model that works across many languages.
+Runtime settings are controlled via `config.ini` in the repository root. If `config.ini` is absent, the server uses built-in defaults.
 
-Alongside V3, we are releasing the **Single Language Pack**: dedicated finetunes for priority languages where tighter quality control, stronger language-specific behavior, and more specialized speech generation are valuable.
+* **`[STORAGE]` -> `cache_directory`**: Folder where permanent synthesized `.wav` files are stored. Leave commented out to use the OS default (`Documents\My Games\Skyrim Special Edition\chatterbox\cache\audio_output` on Windows; `~/.config/chatterbox/cache/audio_output` on Linux).
+* **`[RETENTION]` -> `max_cache_size_mb`**: Maximum permanent cache size in MB (default `10240` = 10 GB). At startup, oldest unaccessed `.wav` files are deleted if exceeded. Set to `0` to disable cleanup.
+* **`[NETWORK]` -> `server_ip`**: IP address the FastAPI/Uvicorn server binds to (default `127.0.0.1`). Use `127.0.0.1` for local play or your host LAN IP / `0.0.0.0` for a dedicated TTS PC.
+* **`[NETWORK]` -> `server_port`**: Listening port (default `7860`, matching standard Gradio/SkyrimNet defaults).
+* **`[MODELS]` -> `active_checkpoint`**: Active T3 weights filename (default `t3_turbo_v1.safetensors` inside `pretrained_models/`). Any other filename is resolved from `checkpoints/skyrim_accent_fix/`.
+* **`[SETTINGS]` -> `logging_level`**: Console log verbosity: `DEBUG`, `INFO`, `WARNING`, or `ERROR` (default `INFO`).
 
-- **Broad Multilingual Coverage:** Designed as the main general-purpose multilingual Chatterbox model, supporting wide language coverage similar to V2.
-- **Single Language Pack:** Dedicated single-language models provide stronger specialization and quality control where language- and regional-dialect-specific performance matters most.
-- **More Consistent Speaker Similarity:** Improves voice identity and accent preservation across languages, making cross-language voice cloning more stable and reliable.
-- **Reduced Hallucination:** V3 is optimized to reduce unwanted continuation, repetition, and off-prompt speech, especially in cases where earlier multilingual models were less stable.
+---
 
-For low-latency English voice agents, **Chatterbox-Turbo** is our most efficient model. Built on a streamlined 350M parameter architecture, **Turbo** delivers high-quality speech with less compute and VRAM than our previous models. We have also distilled the speech-token-to-mel decoder, previously a bottleneck, reducing generation from 10 steps to just **one**, while retaining high-fidelity audio output.
+## API Endpoints & Compatibility Matrix
 
-**Paralinguistic tags** are now native to the Turbo model, allowing you to use `[cough]`, `[laugh]`, `[chuckle]`, and more to add distinct realism. While Turbo was built primarily for low-latency voice agents, it excels at narration and creative workflows.
+This server is purpose-built for **SkyrimNet** and compatible Gradio/FastAPI audio clients. Review the schema and compatibility rules below before connecting another TTS application.
 
-For the most resource-constrained deployments, **Chatterbox-Nano** shares Turbo's architecture in an even smaller 110M parameter package. It targets on-device and CPU inference — running **3x faster than realtime on 8 CPU cores** — while keeping the same single-step decoder and native paralinguistic tag support. Nano is the recommended model when memory and latency budgets are tightest.
+### Supported Endpoints
 
-If you like the model but need to scale or tune it for higher accuracy, check out our competitively priced TTS service (<a href="https://resemble.ai">link</a>). It delivers reliable performance with ultra-low latency of sub 200ms—ideal for production use in agents, applications, or interactive media.
+* **POST /gradio_api/upload**: Uploads reference voice .wav files into dataset/preprocess/voice_seeds/ and loops any clip shorter than 5.2s up to ~5.5s.
+* **POST /gradio_api/call/generate_audio**: Primary SkyrimNet Gradio-compatible synthesis endpoint. Accepts a Gradio data array, runs TTS inference (or cache lookup), and returns {"event_id": "<hex>"}.
+* **GET /gradio_api/call/generate_audio/{event_id}**: Polling endpoint returning completion status ("is_generating": false) and the download URL for the generated .wav.
+* **GET / HEAD /gradio_api/file={filename}**: Serves synthesized .wav files from dataset/preprocess/generated_staging/ (with path-traversal protection).
+* **POST /v1/audio/speech**: Lightweight OpenAI-style JSON endpoint for direct synthesis requests.
 
-<img width="1200" height="600" alt="Podonos Turbo Eval" src="https://storage.googleapis.com/chatterbox-demo-samples/turbo/podonos_turbo.png" />
+### Request & Response Schemas
 
-### ⚡ Model Zoo
+#### 1. Gradio-Compatible Synthesis (POST /gradio_api/call/generate_audio)
+Request body (application/json):
 
-Choose the right model for your application.
-
-| Model                                                                                                           | Size | Languages | Key Features                                            | Best For                                     | 🤗                                                                  | Examples |
-|:----------------------------------------------------------------------------------------------------------------| :--- | :--- |:--------------------------------------------------------|:---------------------------------------------|:--------------------------------------------------------------------------| :--- |
-| **Chatterbox-Turbo**                                                                                            | **350M** | **English** | Paralinguistic Tags (`[laugh]`), Lower Compute and VRAM | Zero-shot voice agents,  Production          | [Demo](https://huggingface.co/spaces/ResembleAI/chatterbox-turbo-demo)        | [Listen](https://resemble-ai.github.io/chatterbox_turbo_demopage/) |
-| **Chatterbox-Nano**                                                                                             | **110M** | **English** | Same architecture as Turbo, Paralinguistic Tags, Runs on CPU (3x realtime on 8 cores) | On-device / CPU inference, tight latency & memory budgets | [Model](https://huggingface.co/ResembleAI/chatterbox-nano)        | — |
-| **Chatterbox-Multilingual V3** [(Language list)](#supported-languages)                                          | **500M** | **23+** | Improved speaker similarity, reduced hallucinations, more natural multilingual speech | Global applications, localization, cross-language voice cloning | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS) | [Listen](https://resemble-ai.github.io/chatterbox_demopage/) |
-| **Single Language Pack** [(Models)](#single-language-pack)                                                      | 500M each | 6 dedicated finetunes | Language- and region-specific quality control           | Priority languages and dialect-sensitive applications | [Models](#single-language-pack) | [Demos](#single-language-pack) |
-| Chatterbox [(Tips and Tricks)](#original-chatterbox-tips)                                                       | 500M | English | CFG & Exaggeration tuning                               | General zero-shot TTS with creative controls | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox)              | [Listen](https://resemble-ai.github.io/chatterbox_demopage/) |
-
-## Installation
-```shell
-pip install chatterbox-tts
-```
-
-Alternatively, you can install from source:
-```shell
-# conda create -yn chatterbox python=3.11
-# conda activate chatterbox
-
-git clone https://github.com/resemble-ai/chatterbox.git
-cd chatterbox
-pip install -e .
-```
-We developed and tested Chatterbox on Python 3.11 on Debian 11 OS; the versions of the dependencies are pinned in `pyproject.toml` to ensure consistency. You can modify the code or dependencies in this installation mode.
-
-## Usage
-
-##### Chatterbox-Turbo
-
-```python
-import torchaudio as ta
-import torch
-from chatterbox.tts_turbo import ChatterboxTurboTTS
-
-# Load the Turbo model
-model = ChatterboxTurboTTS.from_pretrained(device="cuda")
-
-# Generate with Paralinguistic Tags
-text = "Hi there, Sarah here from MochaFone calling you back [chuckle], have you got one minute to chat about the billing issue?"
-
-# Generate audio (requires a reference clip for voice cloning)
-wav = model.generate(text, audio_prompt_path="your_10s_ref_clip.wav")
-
-ta.save("test-turbo.wav", wav, model.sr)
-```
-
-##### Chatterbox-Nano
-
-Nano shares Turbo's architecture and is loaded through the same `ChatterboxTurboTTS` class by passing `nano=True`:
-
-```python
-import torchaudio as ta
-import torch
-from chatterbox.tts_turbo import ChatterboxTurboTTS
-
-# Load the Nano model (also runs on CPU: device="cpu")
-model = ChatterboxTurboTTS.from_pretrained(device="cuda", nano=True)
-
-# Generate with Paralinguistic Tags
-text = "Hi there, Sarah here from MochaFone calling you back [chuckle], have you got one minute to chat about the billing issue?"
-
-# Generate audio (requires a reference clip for voice cloning)
-wav = model.generate(text, audio_prompt_path="your_10s_ref_clip.wav")
-
-ta.save("test-nano.wav", wav, model.sr)
-```
-
-##### Chatterbox and Chatterbox-Multilingual
-
-```python
-
-import torchaudio as ta
-from chatterbox.tts import ChatterboxTTS
-from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-
-device = "cuda"  # or "cpu" / "mps"
-
-# English example
-model = ChatterboxTTS.from_pretrained(device=device)
-
-text = "Ezreal and Jinx teamed up with Ahri, Yasuo, and Teemo to take down the enemy's Nexus in an epic late-game pentakill."
-wav = model.generate(text)
-ta.save("test-english.wav", wav, model.sr)
-
-# Multilingual V3 examples
-multilingual_model = ChatterboxMultilingualTTS.from_pretrained(device=device, t3_model="v3")
-# To use the legacy V2 multilingual checkpoint, omit t3_model or pass t3_model="v2".
-
-french_text = "Bonjour, comment ça va? Ceci est le modèle de synthèse vocale multilingue Chatterbox, il prend en charge 23 langues."
-wav_french = multilingual_model.generate(french_text, language_id="fr")
-ta.save("test-french.wav", wav_french, multilingual_model.sr)
-
-chinese_text = "你好，今天天气真不错，希望你有一个愉快的周末。"
-wav_chinese = multilingual_model.generate(chinese_text, language_id="zh")
-ta.save("test-chinese.wav", wav_chinese, multilingual_model.sr)
-
-# If you want to synthesize with a different voice, specify the audio prompt
-AUDIO_PROMPT_PATH = "YOUR_FILE.wav"
-wav = model.generate(text, audio_prompt_path=AUDIO_PROMPT_PATH)
-ta.save("test-2.wav", wav, model.sr)
-```
-See `example_tts.py`, `example_tts_turbo.py`, `example_tts_nano.py`, and `example_vc.py` for more examples.
-
-## Supported Languages
-The general-purpose Chatterbox Multilingual model supports the following languages:
-
-Arabic (ar) • Danish (da) • German (de) • Greek (el) • English (en) • Spanish (es) • Finnish (fi) • French (fr) • Hebrew (he) • Hindi (hi) • Italian (it) • Japanese (ja) • Korean (ko) • Malay (ms) • Dutch (nl) • Norwegian (no) • Polish (pl) • Portuguese (pt) • Russian (ru) • Swedish (sv) • Swahili (sw) • Turkish (tr) • Chinese (zh)
-
-## Single Language Pack
-
-The Single Language Pack provides dedicated finetunes for priority languages and regional variants. Use these when you want stronger language-specific behavior, tighter quality control, or dialect-aware generation beyond the general multilingual model.
-
-| Language | Model Card | Demo Space |
-| --- | --- | --- |
-| Chinese | [ResembleAI/Chatterbox-Multilingual-zh-cmn](https://huggingface.co/ResembleAI/Chatterbox-Multilingual-zh-cmn) | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-zh-cmn) |
-| Latam Spanish | [ResembleAI/Chatterbox-Multilingual-es-mx-latam](https://huggingface.co/ResembleAI/Chatterbox-Multilingual-es-mx-latam) | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-es-mx-latam) |
-| Brazilian Portuguese | [ResembleAI/Chatterbox-Multilingual-pt-br](https://huggingface.co/ResembleAI/Chatterbox-Multilingual-pt-br) | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-pt-br) |
-| Spain Spanish | [ResembleAI/Chatterbox-Multilingual-es-es](https://huggingface.co/ResembleAI/Chatterbox-Multilingual-es-es) | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-es-es) |
-| Portugal Portuguese | [ResembleAI/Chatterbox-Multilingual-pt-pt](https://huggingface.co/ResembleAI/Chatterbox-Multilingual-pt-pt) | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-pt-pt) |
-| Hindi | [ResembleAI/Chatterbox-Multilingual-hi](https://huggingface.co/ResembleAI/Chatterbox-Multilingual-hi) | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS-hi) |
-
-## Original Chatterbox Tips
-- **General Use (TTS and Voice Agents):**
-  - Ensure that the reference clip matches the specified language tag. Otherwise, language transfer outputs may inherit the accent of the reference clip’s language. To mitigate this, set `cfg_weight` to `0`.
-  - The default settings (`exaggeration=0.5`, `cfg_weight=0.5`) work well for most prompts across all languages.
-  - If the reference speaker has a fast speaking style, lowering `cfg_weight` to around `0.3` can improve pacing.
-
-- **Expressive or Dramatic Speech:**
-  - Try lower `cfg_weight` values (e.g. `~0.3`) and increase `exaggeration` to around `0.7` or higher.
-  - Higher `exaggeration` tends to speed up speech; reducing `cfg_weight` helps compensate with slower, more deliberate pacing.
-
-
-## Built-in PerTh Watermarking for Responsible AI
-
-Every audio file generated by Chatterbox includes [Resemble AI's Perth (Perceptual Threshold) Watermarker](https://github.com/resemble-ai/perth) - imperceptible neural watermarks that survive MP3 compression, audio editing, and common manipulations while maintaining nearly 100% detection accuracy.
-
-
-## Watermark extraction
-
-You can look for the watermark using the following script.
-
-```python
-import perth
-import librosa
-
-AUDIO_PATH = "YOUR_FILE.wav"
-
-# Load the watermarked audio
-watermarked_audio, sr = librosa.load(AUDIO_PATH, sr=None)
-
-# Initialize watermarker (same as used for embedding)
-watermarker = perth.PerthImplicitWatermarker()
-
-# Extract watermark
-watermark = watermarker.get_watermark(watermarked_audio, sample_rate=sr)
-print(f"Extracted watermark: {watermark}")
-# Output: 0.0 (no watermark) or 1.0 (watermarked)
-```
-
-
-## Official Discord
-
-👋 Join us on [Discord](https://discord.gg/rJq9cRJBJ6) and let's build something awesome together!
-
-## Evaluation
-Chatterbox Turbo was evaluated using Podonos, a platform for reproducible subjective speech evaluation.
-
-We compared Chatterbox Turbo to competitive TTS systems using Podonos' standardized evaluation suite, focusing on overall preference, naturalness, and expressiveness.
-
-Evaluation reports:
-- [Chatterbox Turbo vs ElevenLabs Turbo v2.5](https://podonos.com/resembleai/chatterbox-turbo-vs-elevenlabs-turbo)
-- [Chatterbox Turbo vs Cartesia Sonic 3](https://podonos.com/resembleai/chatterbox-turbo-vs-cartesia-sonic3)
-- [Chatterbox Turbo vs VibeVoice 7B](https://podonos.com/resembleai/chatterbox-turbo-vs-vibevoice7b)
-
-These evaluations were conducted under identical conditions and are publicly accessible via Podonos.
-
-## Acknowledgements
-- [Podonos](https://podonos.com) — for supporting reproducible subjective speech evaluation
-- [Cosyvoice](https://github.com/FunAudioLLM/CosyVoice)
-- [Real-Time-Voice-Cloning](https://github.com/CorentinJ/Real-Time-Voice-Cloning)
-- [HiFT-GAN](https://github.com/yl4579/HiFTNet)
-- [Llama 3](https://github.com/meta-llama/llama3)
-- [S3Tokenizer](https://github.com/xingchensong/S3Tokenizer)
-
-## Citation
-If you find this model useful, please consider citing.
-```
-@misc{chatterboxtts2025,
-  author       = {{Resemble AI}},
-  title        = {{Chatterbox-TTS}},
-  year         = {2025},
-  howpublished = {\url{https://github.com/resemble-ai/chatterbox}},
-  note         = {GitHub repository}
+```json
+{
+  "data": [
+    {
+      "path": "maleguard.wav",
+      "meta": {
+        "orig_name": "maleguard.wav",
+        "_files": ["maleguard.wav"]
+      }
+    },
+    "Never should have come here!"
+  ]
 }
 ```
-## Disclaimer
-Don't use this model to do bad things. Prompts are sourced from freely available data on the internet.
+
+* data[1] (string): Dialogue text to synthesize. If "ping", "", or "[]", the server bypasses GPU inference and stages a heartbeat response.
+* data dict object: Reference voice filename (meta._files[0] or path). Falls back to maleeventoned.wav if omitted or set to an "empty" placeholder.
+* Response (200 OK): {"event_id": "<hex>"}
+
+#### 2. Poll Job Status (GET /gradio_api/call/generate_audio/{event_id})
+Response (200 OK):
+
+```json
+{
+  "text": "<event_id>_maleguard.wav",
+  "url": "http://127.0.0.1:7860/gradio_api/file=<event_id>_maleguard.wav",
+  "path": "<event_id>_maleguard.wav",
+  "event_id": "<event_id>",
+  "is_generating": false
+}
+```
+
+#### 3. Direct JSON Endpoint (POST /v1/audio/speech)
+Request body (application/json):
+
+```json
+{
+  "model": "chatterbox-turbo",
+  "input": "What is it? Dragons?",
+  "voice": "maleguard.wav",
+  "speed": 1.0
+}
+```
+
+* Response (200 OK): Returns {"event_id": "<hex>"} (or {"status": "UP"} if input is "ping").
+* Download the resulting audio file via GET /gradio_api/file=<event_id>_<voice>.wav.
+
+### What Works vs. What Is Not Supported
+
+* **Supported:**
+  * English zero-shot voice cloning using Chatterbox-Turbo (24 kHz mono .wav output).
+  * Native Turbo paralinguistic tags ([laugh], [chuckle], [cough], etc.).
+  * Automatic voice lookup order: dataset/preprocess/voice_seeds/ -> reference/ -> 500 error if missing.
+  * Automatic reference audio pre-padding (< 5.2s looped to ~5.5s) and short-text expansion.
+* **Not Supported / Ignored:**
+  * **No Web UI:** Headless API server only; no Gradio browser frontend is mounted at /.
+  * **No Raw Audio Stream on /v1/audio/speech:** Returns a JSON event_id that must be fetched via /gradio_api/file={event_id}_{voice} rather than streaming raw audio bytes in the POST body.
+  * **Ignored Parameters:** speed, temperature, exaggeration, cfg_weight, and min_p are either ignored by ChatterboxTurboTTS or not exposed on the API routes.
+  * **English Only:** Multilingual (mtl_tts.py) and Voice Conversion (vc.py) modules exist in src/chatterbox/ from upstream, but server.py loads ChatterboxTurboTTS exclusively.
+
+---
+
+## Installation & Setup
+
+### Prerequisites
+* **Python:** 3.11.17 (tested and verified; supports >=3.10,<3.13).
+* **PyTorch:** 2.14.1+cu126 (or matching CUDA wheel for your NVIDIA GPU).
+* **Git** and **Hugging Face** model weights.
+
+### Step 1: Clone the Repository
+
+```bash
+git clone https://github.com/elgordo371/chatterbox.git
+cd chatterbox
+```
+
+### Step 2: Create & Activate a Virtual Environment
+
+Windows (PowerShell):
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+```
+
+Linux (Bash):
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
+### Step 3: Install PyTorch (2.14.1+cu126) & Dependencies
+Install your CUDA-enabled PyTorch wheel first so pip does not pull a CPU-only build:
+
+```bash
+pip install --upgrade pip
+pip install torch==2.14.1 torchaudio==2.14.1 --index-url https://download.pytorch.org/whl/cu126
+pip install -e .
+```
+
+### Step 4: Download Required Hugging Face Model Weights
+Create a pretrained_models folder in the repository root (chatterbox/pretrained_models/) and download the official **Resemble AI Chatterbox-Turbo** model files from [https://huggingface.co/ResembleAI/chatterbox-turbo](https://huggingface.co/ResembleAI/chatterbox-turbo):
+
+* t3_turbo_v1.safetensors
+* s3gen_meanflow.safetensors
+* ve.safetensors
+* tokenizer.json, vocab.json, merges.txt, tokenizer_config.json, special_tokens_map.json, added_tokens.json
+* conds.pt (optional built-in default conditioning)
+
+You can download the entire model folder directly via the Hugging Face CLI:
+
+```bash
+pip install huggingface_hub
+huggingface-cli download ResembleAI/chatterbox-turbo --local-dir ./pretrained_models
+```
+
+### Step 5: Configure & Launch the Server
+1. Edit config.ini to set your server_ip (127.0.0.1 for local play, or your host LAN IP for a secondary TTS PC) and cache_directory.
+2. Start the server:
+
+```bash
+python server.py
+```
+
+3. In **SkyrimNet**, configure the TTS endpoint to http://<server_ip>:7860 (matching [NETWORK] in config.ini).
+
+---
+
+## License & Acknowledgements
+
+* Licensed under the **MIT License** (see LICENSE).
+* Built on [Resemble AI Chatterbox](https://github.com/resemble-ai/chatterbox) and inspired by [langfod/chatterbox](https://github.com/langfod/chatterbox) and [devnen/Chatterbox-TTS-Server](https://github.com/devnen/Chatterbox-TTS-Server).
