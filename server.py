@@ -618,7 +618,7 @@ async def gradio_call_generate_audio(request: Request):
     except HTTPException:
         raise
     except Exception as err:
-        logging.error(f"🚨 [GRADIO ROUTER ERROR] Request interface failure: {err}", exist_info=True)
+        logging.error(f"🚨 [GRADIO ROUTER ERROR] Request interface failure: {err}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server transaction fault.")
 
 
