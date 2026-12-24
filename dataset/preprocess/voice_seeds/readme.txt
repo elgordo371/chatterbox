@@ -1,0 +1,1 @@
+Uploaded and pre-padded (>5.2s) reference voice .wav clips used for zero-shot cloning.
