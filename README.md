@@ -136,25 +136,76 @@ Request body (application/json):
 ## Installation & Setup
 
 ### Prerequisites
-* **Python:** 3.11.17 (tested and verified; supports >=3.10,<3.13).
+* **Windows (3.11.9)**
+  * **Python:** 3.11.9 (tested and verified; supports >=3.10,<3.13).
+    * Go to: "https://www.python.org/downloads/release/python-3119/"
+    * Click on the link for "Windows installer (64-bit)" 
+    * Click 'Save' being sure to note where you are saving the file.
+    * Browse to the python installation file you downloaded, python-3.11.9-amd64.exe, and double-click on it.
+    * Important: On the very first screen of the installer, check the box at the bottom that says "Add python.exe to PATH" before clicking Install Now.
+    * Follow all instructions in the installer.
+    * Click Close once setup finishes—no further Python updates are needed.
+* **Linux (3.11.18+):**
+  * Install the latest Python 3.11 release directly via Conda/Miniconda (conda create -n chatterbox python=3.11), pyenv, or your distribution's package manager (for example, sudo apt install python3.11 python3.11-venv on Ubuntu/Mint via the deadsnakes PPA).
+* **Git** 
+  * Go to: "https://git-scm.com/install/windows"
+  * Select the version for your OS, or 'Click here to download' for the latest version for Windows.
+  * Click 'Save' noting where you placed the file.
+  * Browse to the file you saved, EXAMPLE: git-2.56.1.2-64-bit.exe, and double-click.
+  * Click Next through all default options (the defaults work out of the box), then click Install and Finish.
+* **NVIDIA GPU Drivers (Recommended) else download the GPU drivers for your video card:**
+  * Go to:  "https://www.nvidia.com/en-us/geforce/game-ready-drivers/"
+  * Click on either "Download for Desktop" or "Download for Laptop" as appropriate to your system.
+  * Click 'Save' noting where you placed the file.
+  * Browse to the file you saved, EXAMPLE: 621.14-desktop-win10-win11-64bit-international-dch-whql.exe, and double-click.
+  * Follow Installer instructions and finish.
+* **Hugging Face** model weights.
 * **PyTorch:** 2.14.1+cu126 (or matching CUDA wheel for your NVIDIA GPU).
-* **Git** and **Hugging Face** model weights.
 
 ### Step 1: Clone the Repository
+* **1. Choose a short folder location** on a drive with plenty of free space (for example, C:\Games or D:\Gaming).
+  * Important: Do not put this inside Documents, Desktop, Downloads, or Program Files. Deep folder paths or OneDrive-synced folders can cause Windows path-length errors and permission issues.
+* **2. Create and open that folder** in Windows File Explorer (for example, open D:\ and create a new folder named Gaming, then double-click to open it).
+* **3. Open PowerShell inside that exact folder:**
+  * Click once on the empty space in the File Explorer address bar at the top of the window (to the right of D:\Gaming) so the path highlights in blue.
+  * Type powershell and press Enter.
+  * A blue or black terminal window will open. Verify that the prompt at the bottom matches your folder (for example, PS D:\Gaming).
+  * (Alternative method: Open the Windows Start Menu, type PowerShell, open it, and type cd "D:\Gaming" with quotes around your path, then press Enter).
+* **4. Clone the repository** by pasting this command into PowerShell (right-click inside the PowerShell window to paste) and pressing **Enter:**
 
-```bash
+
+```powershell
+
 git clone https://github.com/elgordo371/chatterbox.git
+
+```
+*  **5. Move into the new chatterbox folder** that Git just created:
+
+
+```powershell
+
 cd chatterbox
+
 ```
 
-### Step 2: Create & Activate a Virtual Environment
+### Step 2: Create & Activate a Virtual Environment & Install Dependencies
+Stay in the same PowerShell window from Step 1 (make sure your prompt still ends in \chatterbox, such as PS D:\Gaming\chatterbox).
 
-Windows (PowerShell):
+* **1. Allow PowerShell to run local environment scripts** (Windows 10/11 Home blocks this by default):
+
+
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+  (If PowerShell asks for confirmation, type Y and press Enter).
+* **2. Create and activate your isolated Python environment (venv):**
+
 
 ```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 ```
+* **Verify:** You should now see (venv) in green or white at the very front of your PowerShell line, like (venv) PS D:\Gaming\chatterbox>. (If you don't see (venv), stop here and re-run .\venv\Scripts\Activate.ps1 before continuing).
 
 Linux (Bash):
 
@@ -163,42 +214,154 @@ python3 -m venv venv
 source venv/bin/activate
 ```
 
-### Step 3: Install PyTorch (2.14.1+cu126) & Dependencies
-Install your CUDA-enabled PyTorch wheel first so pip does not pull a CPU-only build:
+* **3. Upgrade pip (Python's package installer):**
 
-```bash
+
+```powershell
 pip install --upgrade pip
-pip install torch==2.14.1 torchaudio==2.14.1 --index-url https://download.pytorch.org/whl/cu126
+```
+
+* **4. Install PyTorch with NVIDIA GPU (CUDA) support:**
+  * **For most NVIDIA GPUs (GTX 10-series through RTX 40-series):**
+
+
+```powershell
+pip install torch==2.14.1 torchvision==0.29.1 torchaudio==2.14.1 --index-url https://download.pytorch.org/whl/cu126
+```
+
+  * **For NVIDIA RTX 50-series GPUs (RTX 5070 / 5080 / 5090):**
+  
+
+```powershell
+pip install torch==2.14.1 torchvision==0.29.1 torchaudio==2.14.1 --index-url https://download.pytorch.org/whl/cu130
+```
+(Note: This download is around 2.5–3 GB and may take a few minutes depending on your internet speed).
+
+* **5. Install the Chatterbox engine and server packages:**
+  
+
+```powershell
 pip install -e .
+pip install fastapi uvicorn soundfile safetensors python-multipart
 ```
 
-### Step 4: Download Required Hugging Face Model Weights
-Create a pretrained_models folder in the repository root (chatterbox/pretrained_models/) and download the official **Resemble AI Chatterbox-Turbo** model files from [https://huggingface.co/ResembleAI/chatterbox-turbo](https://huggingface.co/ResembleAI/chatterbox-turbo):
+### Step 3: Download Required Hugging Face Model Weights
+* **1. Download the Chatterbox-Turbo model files** from Hugging Face:
+  * Visit the ResembleAI/chatterbox-turbo Hugging Face Repository (https://huggingface.co/ResembleAI/chatterbox-turbo/tree/main) and download the model files: 
+    * t3_turbo_v1.safetensors
+	* s3gen.safetensors
+	* ve.safetensors
+	* tokenizer.json
+	* vocab.json
+	* merges.txt
+	* added_tokens.json
+	* special_tokens_map.json
+	* tokenizer_config.json
+	* conds.pt
+	
+* **2. Place all downloaded files directly inside chatterbox\pretrained_models\:**
+  * Open your pretrained_models folder inside the main chatterbox directory:
+  
+  EXAMPLE:
+  D:\Gaming\chatterbox\pretrained_models\
+  
+  * Move or paste **all** of the downloaded Hugging Face files directly into pretrained_models\ (overwriting the placeholder merges.txt if prompted).
+  * Important: Put the files **directly** inside pretrained_models\. Do not put them inside a subfolder like pretrained_models\chatterbox-turbo\, or the server will not find them at startup.
 
-* t3_turbo_v1.safetensors
-* s3gen_meanflow.safetensors
-* ve.safetensors
-* tokenizer.json, vocab.json, merges.txt, tokenizer_config.json, special_tokens_map.json, added_tokens.json
-* conds.pt (optional built-in default conditioning)
+* **3. Optional — Using a Custom Skyrim Accent Checkpoint:**
+  * If you also have a fine-tuned Skyrim accent .safetensors file, place that single .safetensors file inside chatterbox\checkpoints\skyrim_accent_fix\:
+  
+  EXAMPLE:
+  D:\Gaming\chatterbox\checkpoints\skyrim_accent_fix\
+  
+  NOTE:  I have observed that sometimes the accent of the cloned voices drifts into various British and Australian accents though the voice seeds were nordic or American.  I am experimenting with making a Low Rank Adaptation version of the safetensors to correct that.  When I feel the quality is enough improved I will paste a link to them on hugging face here.  Otherwise you only need to use this option if you have made your own adaptation file or have access to one.
+  
+  * Keep all the base Hugging Face files (s3gen.safetensors, ve.safetensors, tokenizer files, etc.) inside pretrained_models\, then update active_checkpoint = in config.ini to match your custom filename.
+  
+### Step 4: Start the Server
+**Option A: Windows (One-Click Launcher — Recommended)**
+  * Open your chatterbox folder (for example, D:\Gaming\chatterbox\) and **double-click start_server.bat.**
+  * (Tip: You can right-click start_server.bat and select **Send to > Desktop (create shortcut)** or add it as an executable inside Mod Organizer 2 for easy access).
 
-You can download the entire model folder directly via the Hugging Face CLI:
+**Option B: Windows (Manual Launch via PowerShell)**
+  * Open PowerShell inside your chatterbox folder, activate the virtual environment, and start the server:
+  
 
-```bash
-pip install huggingface_hub
-huggingface-cli download ResembleAI/chatterbox-turbo --local-dir ./pretrained_models
-```
-
-### Step 5: Configure & Launch the Server
-1. Edit config.ini to set your server_ip (127.0.0.1 for local play, or your host LAN IP for a secondary TTS PC) and cache_directory.
-2. Start the server:
-
-```bash
+```powershell
+.\venv\Scripts\Activate.ps1
 python server.py
 ```
 
-3. In **SkyrimNet**, configure the TTS endpoint to http://<server_ip>:7860 (matching [NETWORK] in config.ini).
+**Option C: Linux (Local Terminal or Headless Server)**
+  * **Starting locally (or inside a new tmux session on a headless server):**
+  
 
----
+```bash
+cd ~/chatterbox
+conda activate chatterbox   # or: source venv/bin/activate
+tmux new -s chatterbox-runtime
+python server.py
+```
+
+  * **Detaching without stopping the server:** Press Ctrl + b, release both keys, and then press d. The server will continue running in the background after you close your terminal or SSH window.
+  * **Reconnecting to a running headless server over SSH:**
+
+
+```bash
+ssh -t linuxuser@192.168.1.100 "tmux a -t chatterbox-runtime"
+```
+(Replace linuxuser and 192.168.1.100 with your Linux server's username and local IP address).
+
+**Verifying Startup & Shutting Down**
+* **What to look for:** After a few seconds of loading the model onto your GPU, you should see:
+
+```bash
+[HARDWARE] NVIDIA CUDA detected. Activating primary GPU acceleration.
+...
+INFO:     Uvicorn running on http://127.0.0.1:7860 (Press CTRL+C to quit)
+```
+
+* **Shutting down:** Leave the terminal window (or tmux session) running while you play Skyrim. When you are finished, click inside the active window and press Ctrl + C to stop the server cleanly.
+
+### Step 5. Configure the Server (config.ini)
+Your server's settings are controlled by config.ini, which must be located directly inside your main chatterbox root folder—right next to server.py (for example, D:\Gaming\chatterbox\config.ini).
+Open config.ini in Notepad (or any plain text editor) to review or adjust its settings:
+* **[NETWORK] (server_ip and server_port)**
+  * **Same PC as Skyrim (Default):** Leave server_ip = 127.0.0.1 and server_port = 7860.
+  * **Separate Dedicated / Headless Server on Your Local Network:** Set server_ip = 0.0.0.0 (so the server listens for incoming connections from your gaming PC) and note your server machine's local LAN IP address (for example, 192.168.1.100). Make sure Windows Firewall or ufw allows TCP traffic on port 7860.
+* **[RETENTION] (max_cache_size_mb)**
+  * Controls the maximum disk space used by the permanent .wav voice cache (10240 MB = 10 GB by default). When this limit is exceeded on startup, the server automatically purges the least-recently-used audio files.
+  * **Recommendation:** Keep this between **4096** (4 GB) and **10240** (10 GB) so repeated NPC lines play back with zero latency without filling up your drive.
+* **[STORAGE] (cache_directory)**
+  * Sets where generated .wav files are permanently cached.
+  * **Recommendation:** Leave this commented out or at its default setting so server.py manages the path automatically. (Only change this if your Documents folder is actively synced by OneDrive and causing file-lock errors).
+* **[SETTINGS] (logging_level)**
+  * Set to INFO for normal gameplay. Change to DEBUG only if you are troubleshooting a connection or audio issue and need verbose console output.
+* **[MODELS] (active_checkpoint) — Advanced Users Only**
+  * Defaults to t3_turbo_v1.safetensors. **Changing this setting is for expert users only—modify at your own risk.**
+  
+### Step 6. Configure SkyrimNet
+1. Launch Skyrim (with SkyrimNet installed) or open the **SkyrimNet Web UI / Configuration Menu**.
+2. Navigate to the **Text-to-Speech (TTS)** provider settings.
+3. Select **Chatterbox** (or **Gradio / OpenAI-Compatible TTS**, depending on your SkyrimNet version) as your active TTS backend.
+4. Set the **Server URL** to match your config.ini network configuration:
+	* **Same PC:** http://127.0.0.1:7860
+	* **Separate Linux/Windows Server on LAN:** http://<SERVER_LAN_IP>:7860 (for example, http://192.168.1.100:7860)
+5. Save your settings and run SkyrimNet's **Connection Test / Ping**—your server console should immediately log a heartbeat ping and report an active connection.
+
+### Step 7. Configure Fuz-Ro-TTS (Optional Unvoiced Dialogue SKSE Plugin)
+If you are using **Fuz-Ro-TTS** to automatically voice unvoiced vanilla or modded Skyrim dialogue alongside this server:
+1. **Install the Plugin:** Install the Fuz-Ro-TTS mod archive through **Mod Organizer 2** or **Vortex** (or extract its Data\ folder into your Skyrim directory). Ensure **Address Library for SKSE Plugins** is installed for your Skyrim version (SE 1.5.97, AE 1.6.x, or 1.7.x).
+2. **Locate FuzRoTTS.ini:** Open Data\SKSE\Plugins\FuzRoTTS\FuzRoTTS.ini (in your MO2 overwrite/mod folder or Skyrim Data folder) in Notepad.
+3. Key Settings to Configure:
+	* **[Network] -> ServerURL:** Must match your Chatterbox server address (default: http://127.0.0.1:7860, or http://192.168.1.100:7860 if running on a remote machine—do not include a trailing slash).
+	* **[Network] -> TimeoutSeconds:** Maximum seconds to wait for audio generation before timing out.
+	* **[Voices] -> AutoExtractMissingVoices:** Set to true (default) so Fuz-Ro-TTS automatically extracts clean 5–20 second voice reference seeds from your active .bsa archives and loose voice folders into Data\SKSE\Plugins\FuzRoTTS\Voices\ on startup. (First launch takes a moment to scan your load order; subsequent launches load instantly from VoiceSeedsCache.ini unless your load order changes).
+	* **[Dialogue] -> EnablePlayerSpeech:** Set to true to voice your player character's dialogue choices. To use your own custom voice for the player, place a clean 5–15 second .wav recording named Player.wav inside Data\SKSE\Plugins\FuzRoTTS\Voices\.
+	* **[Dialogue] -> EnableTalkingActivators & EnableAnimalSpeech:** Toggle true or false to control whether talking statues/objects or creature voice types (`Cr*`) are voiced.
+	* **[Dialogue] -> ResponseDelayMs & MaxResponseWaitMs:** Controls the natural conversational pause (default 500 ms) before an NPC replies and the cutoff window (default 5000 ms) for discarding delayed ambient lines.
+	* **[LipSync] -> Enabled:** Set to true (default) to generate matching .lip facial animation files alongside synthesized .wav dialogue. **DO NOT set to true if "Better Facial Animations" is installed.**
+	* **[Logging] -> LogLevel:** Keep at info for normal play (debug or trace for troubleshooting). Logs are written to Documents\My Games\Skyrim Special Edition\SKSE\FuzRoTTS.log.
 
 ## License & Acknowledgements
 

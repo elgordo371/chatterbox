@@ -215,7 +215,7 @@ else:
 
 logging.info(f"--- Booting Open Chatterbox Engine onto: {device} ---")
 logging.info(f"--- Loading Safetensors file: {CUSTOM_CHECKPOINT} ---")
-tts = ChatterboxTurboTTS.from_local(os.path.dirname(CUSTOM_CHECKPOINT), device=device)
+tts = ChatterboxTurboTTS.from_local(active_load_path, device=device)
 
 # ==============================================================================
 # DYNAMIC RESIZER: Safely applies fine-tuning vocabulary matrices in memory
